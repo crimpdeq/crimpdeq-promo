@@ -79,13 +79,7 @@ pub struct Promo {
     ask_w: f32
     digit_w: [f32; 10]
     em: f32
-    name_w: f32
-    build_w: f32
-    site_w: f32
-    hub_w: f32
     git_w: f32
-    note_w: f32
-    mail_w: f32
 }
 
 /// The reading's type size.
@@ -354,24 +348,22 @@ priv fn platform(t: f32, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.Pr
 }
 
 /// One centred line of the end card. `w` is its measured width.
-priv fn centred(w: f32, y: f32, pt: f32, face: u8, ink: ui.Color, on: f32) -> Line {
-    Line { x: 480.0 - w * 0.5, y, pt, face, ink, on }
-}
-
+/// The logo, large, beside where to go next.
 priv fn card(p: Promo, t: f32, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
-    let a = arrive(t, 0.02, 0.8)
-    stage.layer_begin(v, bloodshot.gpu.LayerTransform { anchor_x: 480.0, anchor_y: 90.0, sx: 0.86 + 0.14 * a, sy: 0.86 + 0.14 * a, opacity: lin(t, 0.02, 0.25) })
-    stage.image(2u32, ui.Rect.new(429.0, 38.0, 102.0, 102.0), 1.0)
+    let a = arrive(t, 0.02, 0.9)
+    stage.layer_begin(v, bloodshot.gpu.LayerTransform { anchor_x: 772.0, anchor_y: 270.0, sx: 0.80 + 0.20 * a, sy: 0.80 + 0.20 * a, opacity: lin(t, 0.02, 0.25) })
+    stage.image(2u32, ui.Rect.new(602.0, 100.0, 340.0, 340.0), 1.0)
     stage.layer_end(v)
-    say(mut v, mut stage, "e0", "Crimpdeq", centred(p.name_w, 146.0, 66.0, TITLE, WHITE, 0.12), t)
-    say(mut v, mut stage, "e1", "Build your own", centred(p.build_w, 238.0, 24.0, BODY, SOFT, 0.40), t)
-    say(mut v, mut stage, "e2", "crimpdeq.com", centred(p.site_w, 268.0, 36.0, TITLE, BLUE, 0.55), t)
-    stage.layer_begin(v, bloodshot.gpu.LayerTransform { anchor_x: 480.0, anchor_y: 338.0, sx: 1.0, sy: 1.0, opacity: lin(t, 0.80, 0.50) })
-    let _ = bloodshot.draw_panel(mut v, "rule", ui.Rect.new(370.0, 338.0, 220.0, 1.0), bloodshot.PanelSpec { fill: EDGE })
+    let l = Line { x: LEFT, y: 88.0, pt: 84.0, face: TITLE, ink: WHITE, on: 0.12 }
+    say(mut v, mut stage, "e0", "Crimpdeq", l, t)
+    say(mut v, mut stage, "e1", "Build your own", Line { y: 204.0, pt: 24.0, face: BODY, ink: SOFT, on: 0.40, ..l }, t)
+    say(mut v, mut stage, "e2", "crimpdeq.com", Line { y: 234.0, pt: 38.0, ink: BLUE, on: 0.55, ..l }, t)
+    stage.layer_begin(v, bloodshot.gpu.LayerTransform { anchor_x: LEFT, anchor_y: 306.0, sx: 1.0, sy: 1.0, opacity: lin(t, 0.80, 0.50) })
+    let _ = bloodshot.draw_panel(mut v, "rule", ui.Rect.new(LEFT, 306.0, 220.0, 1.0), bloodshot.PanelSpec { fill: EDGE })
     stage.layer_end(v)
-    say(mut v, mut stage, "e3", "Want one, but can’t build it yourself? Email me", centred(p.note_w, 362.0, 24.0, BODY, SOFT, 1.05), t)
-    say(mut v, mut stage, "e4", "sergio.gasquez@gmail.com", centred(p.mail_w, 394.0, 32.0, TITLE, WHITE, 1.20), t)
-    say(mut v, mut stage, "e5", "github.com/crimpdeq", centred(p.hub_w, 470.0, 20.0, BODY, SOFT, 1.60), t)
+    say(mut v, mut stage, "e3", "Want one, but can’t build it yourself? Email me", Line { y: 330.0, pt: 24.0, face: BODY, ink: SOFT, on: 1.05, ..l }, t)
+    say(mut v, mut stage, "e4", "sergio.gasquez@gmail.com", Line { y: 362.0, pt: 32.0, on: 1.20, ..l }, t)
+    say(mut v, mut stage, "e5", "github.com/crimpdeq", Line { y: 432.0, pt: 20.0, face: BODY, ink: SOFT, on: 1.60, ..l }, t)
 }
 
 impl bloodshot.Painter for Promo {
@@ -522,13 +514,7 @@ priv fn film(plates: bloodshot.VideoPlate, phone: bloodshot.VideoPlate, workout:
             ask_w: bloodshot.exact_advance("How strong are your fingers?", 52.0, TITLE)
             digit_w: [bloodshot.exact_advance("0", READ, TITLE), bloodshot.exact_advance("1", READ, TITLE), bloodshot.exact_advance("2", READ, TITLE), bloodshot.exact_advance("3", READ, TITLE), bloodshot.exact_advance("4", READ, TITLE), bloodshot.exact_advance("5", READ, TITLE), bloodshot.exact_advance("6", READ, TITLE), bloodshot.exact_advance("7", READ, TITLE), bloodshot.exact_advance("8", READ, TITLE), bloodshot.exact_advance("9", READ, TITLE)]
             em: bloodshot.exact_advance("0000000000", 12.0, ui.FACE_MONO) / 10.0
-            name_w: bloodshot.exact_advance("Crimpdeq", 66.0, TITLE)
-            build_w: bloodshot.exact_advance("Build your own", 24.0, BODY)
-            site_w: bloodshot.exact_advance("crimpdeq.com", 36.0, TITLE)
             git_w: bloodshot.exact_advance("github.com/crimpdeq", 24.0, BODY)
-            hub_w: bloodshot.exact_advance("github.com/crimpdeq", 20.0, BODY)
-            note_w: bloodshot.exact_advance("Want one, but can’t build it yourself? Email me", 24.0, BODY)
-            mail_w: bloodshot.exact_advance("sergio.gasquez@gmail.com", 32.0, TITLE)
         }
         audio: [bloodshot.AudioClip.single(wav)], cuts
         fonts: [
