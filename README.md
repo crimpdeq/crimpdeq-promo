@@ -53,9 +53,14 @@ original used the Open Image Denoise library through `BLOODSHOT_DENOISE=oidn` an
 - The carabiners, cord and hand are illustrative models made for the video, not Crimpdeq products, and the kilos in
   that scene are example values.
 
-## Licenses
+## License
 
-The hardware models follow the licenses of the repositories they come from:
-[case](https://github.com/crimpdeq/crimpdeq-case), [PCB](https://github.com/crimpdeq/crimpdeq-pcb),
-[platform](https://github.com/crimpdeq/crimpdeq-platform) and [grips](https://github.com/crimpdeq/crimpdeq-grips).
-Inter and Space Grotesk are under the SIL Open Font License, included in `assets/`.
+Unless noted below, this repository is licensed under either of
+[Apache License, Version 2.0](LICENSE-APACHE) or [MIT license](LICENSE-MIT), at your option.
+
+These parts keep their own terms:
+
+- The Crimpdeq case, PCB and platform models in `assets/*.glb`, and the Crimpdeq name and logo, are under the
+  [Crimpdeq Non-Commercial Hardware License](https://github.com/crimpdeq/crimpdeq-case/blob/main/LICENSE).
+- The Photon grip in `assets/rig.glb` is [CC0](https://github.com/crimpdeq/crimpdeq-grips/blob/main/LICENSE).
+- The Inter and Space Grotesk fonts are under the SIL Open Font License, included in `assets/`.
