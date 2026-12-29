@@ -79,13 +79,7 @@ pub struct Promo {
     ask_w: f32
     digit_w: [f32; 10]
     em: f32
-    name_w: f32
-    build_w: f32
-    site_w: f32
-    hub_w: f32
     git_w: f32
-    note_w: f32
-    mail_w: f32
 }
 
 /// The reading's type size.
@@ -354,24 +348,22 @@ priv fn platform(t: f32, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.Pr
 }
 
 /// One centred line of the end card. `w` is its measured width.
-priv fn centred(w: f32, y: f32, pt: f32, face: u8, ink: ui.Color, on: f32) -> Line {
-    Line { x: 480.0 - w * 0.5, y, pt, face, ink, on }
-}
-
+/// The logo, large, beside where to go next.
 priv fn card(p: Promo, t: f32, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
-    let a = arrive(t, 0.02, 0.8)
-    stage.layer_begin(v, bloodshot.gpu.LayerTransform { anchor_x: 480.0, anchor_y: 90.0, sx: 0.86 + 0.14 * a, sy: 0.86 + 0.14 * a, opacity: lin(t, 0.02, 0.25) })
-    stage.image(2u32, ui.Rect.new(429.0, 38.0, 102.0, 102.0), 1.0)
+    let a = arrive(t, 0.02, 0.9)
+    stage.layer_begin(v, bloodshot.gpu.LayerTransform { anchor_x: 772.0, anchor_y: 270.0, sx: 0.80 + 0.20 * a, sy: 0.80 + 0.20 * a, opacity: lin(t, 0.02, 0.25) })
+    stage.image(2u32, ui.Rect.new(602.0, 100.0, 340.0, 340.0), 1.0)
     stage.layer_end(v)
-    say(mut v, mut stage, "e0", "Crimpdeq", centred(p.name_w, 146.0, 66.0, TITLE, WHITE, 0.12), t)
-    say(mut v, mut stage, "e1", "Build your own", centred(p.build_w, 238.0, 24.0, BODY, SOFT, 0.40), t)
-    say(mut v, mut stage, "e2", "crimpdeq.com", centred(p.site_w, 268.0, 36.0, TITLE, BLUE, 0.55), t)
-    stage.layer_begin(v, bloodshot.gpu.LayerTransform { anchor_x: 480.0, anchor_y: 338.0, sx: 1.0, sy: 1.0, opacity: lin(t, 0.80, 0.50) })
-    let _ = bloodshot.draw_panel(mut v, "rule", ui.Rect.new(370.0, 338.0, 220.0, 1.0), bloodshot.PanelSpec { fill: EDGE })
+    let l = Line { x: LEFT, y: 88.0, pt: 84.0, face: TITLE, ink: WHITE, on: 0.12 }
+    say(mut v, mut stage, "e0", "Crimpdeq", l, t)
+    say(mut v, mut stage, "e1", "Build your own", Line { y: 204.0, pt: 24.0, face: BODY, ink: SOFT, on: 0.40, ..l }, t)
+    say(mut v, mut stage, "e2", "crimpdeq.com", Line { y: 234.0, pt: 38.0, ink: BLUE, on: 0.55, ..l }, t)
+    stage.layer_begin(v, bloodshot.gpu.LayerTransform { anchor_x: LEFT, anchor_y: 306.0, sx: 1.0, sy: 1.0, opacity: lin(t, 0.80, 0.50) })
+    let _ = bloodshot.draw_panel(mut v, "rule", ui.Rect.new(LEFT, 306.0, 220.0, 1.0), bloodshot.PanelSpec { fill: EDGE })
     stage.layer_end(v)
-    say(mut v, mut stage, "e3", "Want one, but can’t build it yourself? Email me", centred(p.note_w, 362.0, 24.0, BODY, SOFT, 1.05), t)
-    say(mut v, mut stage, "e4", "sergio.gasquez@gmail.com", centred(p.mail_w, 394.0, 32.0, TITLE, WHITE, 1.20), t)
-    say(mut v, mut stage, "e5", "github.com/crimpdeq", centred(p.hub_w, 470.0, 20.0, BODY, SOFT, 1.60), t)
+    say(mut v, mut stage, "e3", "Want one, but can’t build it yourself? Email me", Line { y: 330.0, pt: 24.0, face: BODY, ink: SOFT, on: 1.05, ..l }, t)
+    say(mut v, mut stage, "e4", "sergio.gasquez@gmail.com", Line { y: 362.0, pt: 32.0, on: 1.20, ..l }, t)
+    say(mut v, mut stage, "e5", "github.com/crimpdeq", Line { y: 432.0, pt: 20.0, face: BODY, ink: SOFT, on: 1.60, ..l }, t)
 }
 
 impl bloodshot.Painter for Promo {
@@ -414,61 +406,54 @@ impl bloodshot.Painter for Promo {
 
 priv fn at(s: f64) -> u64 { bloodshot.sec(s) }
 
-/// D minor, i VI III VII, two seconds a chord. Drums arrive with the device, thin out for the
-/// docs, and come back for the platform.
+priv fn note(key: audio.Key, deg: i32, oct: i32) -> f32 { key.degree_midi(deg, oct).to_f32() }
+
+priv fn hit(mut sc: audio.Score, kit: audio.Rack, role: audio.PadRole, s: f64, vel: f32, pan: f32) {
+    sc.drum_hit(audio.DrumSpec { rack: kit, at_ns: at(s), role, vel, pan: .Some(pan) })
+}
+
+/// F major, I vi IV V, four seconds a chord: marimba, a soft choir and small bells. The bass and
+/// drums arrive with the pull, rest for the docs, and come back for the platform.
 priv fn soundtrack(path: str) needs { std.sys.Fs } fails { bloodshot.Error } {
     let dur = at(END.to_f64())
-    let key = audio.Key.d_minor()
-    let sc = audio.Score.new(audio.Groove.straight(120.0).with_humanize_ms(3.0), key, dur)
-    let kit = audio.Rack.braun_kit().bright(0.85)
-    let glass = audio.Rack.glass_fm_pluck()
+    let key = audio.Key.major(5u8)
+    let sc = audio.Score.new(audio.Groove.straight(120.0).with_humanize_ms(7.0), key, dur)
+    let kit = audio.Rack.braun_kit().warm(0.8).bright(0.35).room(0.4)
     let sub = audio.Rack.warm_analog_sub()
-    let roots: [i32; 4] = [1i32, 6i32, 3i32, 7i32]
-    let octs: [i32; 4] = [4i32, 3i32, 4i32, 3i32]
-    for i in 0..37 {
-        let s = if i == 0 { 0.0 } else { 2.0 * i.to_f64() - 1.0 }
-        // The end card walks home: III, VII, i.
-        let deg = if s == 67.0 { 3i32 } else if s == 69.0 { 7i32 } else if s == 71.0 { 1i32 } else { roots[i % 4] }
-        let oct = if s == 69.0 { 3i32 } else if s == 67.0 || s == 71.0 { 4i32 } else { octs[i % 4] }
+    let glass = audio.Rack.glass_fm_pluck()
+    let roots: [i32; 4] = [1i32, 6i32, 4i32, 5i32]
+    let octs: [i32; 4] = [3i32, 2i32, 2i32, 2i32]
+    let beat: [f64; 6] = [0.0, 0.75, 1.5, 2.0, 2.75, 3.5]
+    let step: [i32; 6] = [7i32, 11i32, 9i32, 14i32, 11i32, 9i32]
+    for i in 0..19 {
+        let s = if i == 0 { 0.0 } else { 4.0 * i.to_f64() - 3.0 }
+        let deg = if s >= 69.0 { 1i32 } else { roots[i % 4] }
+        let oct = if s >= 69.0 { 3i32 } else { octs[i % 4] }
         let chord = audio.Chord.open_studio(key, deg, oct)
-        let full = (s >= 9.0 && s < 49.0) || (s >= 55.0 && s < 67.0)
-        sc.glass_chord_ns(glass.room(0.62), at(s), chord, if full { 0.30 } else { 0.38 }, 60.0, if s >= 67.0 { 3.2 } else { 1.6 }, 6.0, 18.0)
-        if s >= 5.0 && s < 67.0 {
-            // An eighth-note climb through the chord, twice a bar.
-            sc.pluck_chord_ns(glass, at(s), chord, if full { 0.50 } else { 0.36 }, 250.0)
-            sc.pluck_chord_ns(glass, at(s + 1.0), chord, if full { 0.44 } else { 0.32 }, 250.0)
-            if full {
-                // The same chord an octave up, off the beat: the glitter on top.
-                let high = audio.Chord.open_studio(key, deg, oct + 1i32)
-                sc.pluck_chord_ns(glass.bright(0.95).room(0.6), at(s + 0.125), high, 0.40, 375.0)
+        let len = if i == 0 { 1.1 } else { 3.9 }
+        sc.vocal_chord_ns(at(s), at(len), chord, .U, .O, 0.17, 30.0)
+        sc.glass_chord_ns(glass.room(0.7).bright(0.35), at(s), chord, 0.26, 120.0, 2.6, 5.0, 24.0)
+        if i > 0 {
+            for k in 0..6 {
+                sc.modal_hit(audio.ModalSpec {
+                    at_ns: at(s + beat[k]), midi: note(key, deg + step[k], oct), vel: if k == 0 { 0.92 } else { 0.74 }
+                    pan: if k % 2 == 0 { -0.25 } else { 0.25 }, material: .Wood, tight: 0.35, bright: 0.78, room: 0.45
+                })
+                // A small bell an octave up, so the tune carries on a phone.
+                sc.glass(audio.GlassSpec { rack: glass.bright(0.85).room(0.5), at_ns: at(s + beat[k]), midi: note(key, deg + step[k], oct + 1i32), vel: 0.34, pan: if k % 2 == 0 { 0.2 } else { -0.2 }, decay_mul: 0.8 })
             }
         }
-        if full {
-            let low = key.degree_midi(deg, oct - 2i32).to_f32()
-            for (d, len) in [(0.0f64, 0.42f64), (0.75, 0.20), (1.0, 0.42), (1.75, 0.20)] {
-                sc.bass_note_ns(sub, at(s + d), at(len), low, 0.46, 0.0)
-            }
+        if s >= 9.0 && s < 69.0 {
+            sc.bass_note_ns(sub, at(s), at(2.4), note(key, deg, oct - 1i32), 0.34, 0.0)
+            sc.bass_note_ns(sub, at(s + 2.75), at(1.0), note(key, deg, oct - 1i32), 0.26, 0.0)
         }
     }
-    for i in 0..140 {
-        let s = 0.5 * i.to_f64()
-        let main = (s >= 9.0 && s < 50.0) || (s >= 55.0 && s < 67.0)
-        let light = (s >= 4.0 && s < 9.0)
-        if main || light {
-            sc.drum_hit(audio.DrumSpec { rack: kit, at_ns: at(s), role: audio.PadRole.Kick, vel: if main { 0.86 } else { 0.64 } })
-            sc.sidechain_pulse_ns(at(s), if main { 0.7 } else { 0.4 })
+    for i in 0..75 {
+        let s = i.to_f64()
+        if (s >= 9.0 && s < 50.0) || (s >= 55.0 && s < 67.0) {
+            if i % 2 == 1 { hit(mut sc, kit, .Kick, s, 0.50, 0.0) } else { hit(mut sc, kit, .Rim, s, 0.50, 0.12) }
+            hit(mut sc, kit, .ClosedHat, s + 0.5, 0.70, -0.25)
         }
-        if main {
-            sc.drum_hit(audio.DrumSpec { rack: kit, at_ns: at(s + 0.25), role: audio.PadRole.ClosedHat, vel: 1.10, pan: .Some(0.22) })
-            sc.drum_hit(audio.DrumSpec { rack: kit, at_ns: at(s + 0.375), role: audio.PadRole.ClosedHat, vel: 0.62, pan: .Some(-0.25) })
-            if i % 2 == 1 && s >= 17.0 { sc.drum_hit(audio.DrumSpec { rack: kit, at_ns: at(s), role: audio.PadRole.Clap, vel: 0.80 }) }
-        }
-    }
-    for (s, vel) in [(4.0f64, 0.80f32), (9.0, 0.55), (55.0, 0.80), (67.0, 0.95)] {
-        sc.boom(audio.BoomSpec { at_ns: at(s), midi: 38.0, vel, decay_ms: 900.0, punch: 0.6, grit: 0.2, room: 0.5 })
-    }
-    for s in [4.0f64, 55.0, 67.0] {
-        sc.swell(audio.SwellCue { end_ns: at(s), len_ns: at(1.4), midi: 62.0, gain_db: -11.0, bright: 0.5, breath: 0.55 })
     }
     sc.master_target(-16.0, -1.5)
     sc.tail_fade(at(73.0))
@@ -522,13 +507,7 @@ priv fn film(plates: bloodshot.VideoPlate, phone: bloodshot.VideoPlate, workout:
             ask_w: bloodshot.exact_advance("How strong are your fingers?", 52.0, TITLE)
             digit_w: [bloodshot.exact_advance("0", READ, TITLE), bloodshot.exact_advance("1", READ, TITLE), bloodshot.exact_advance("2", READ, TITLE), bloodshot.exact_advance("3", READ, TITLE), bloodshot.exact_advance("4", READ, TITLE), bloodshot.exact_advance("5", READ, TITLE), bloodshot.exact_advance("6", READ, TITLE), bloodshot.exact_advance("7", READ, TITLE), bloodshot.exact_advance("8", READ, TITLE), bloodshot.exact_advance("9", READ, TITLE)]
             em: bloodshot.exact_advance("0000000000", 12.0, ui.FACE_MONO) / 10.0
-            name_w: bloodshot.exact_advance("Crimpdeq", 66.0, TITLE)
-            build_w: bloodshot.exact_advance("Build your own", 24.0, BODY)
-            site_w: bloodshot.exact_advance("crimpdeq.com", 36.0, TITLE)
             git_w: bloodshot.exact_advance("github.com/crimpdeq", 24.0, BODY)
-            hub_w: bloodshot.exact_advance("github.com/crimpdeq", 20.0, BODY)
-            note_w: bloodshot.exact_advance("Want one, but can’t build it yourself? Email me", 24.0, BODY)
-            mail_w: bloodshot.exact_advance("sergio.gasquez@gmail.com", 32.0, TITLE)
         }
         audio: [bloodshot.AudioClip.single(wav)], cuts
         fonts: [
