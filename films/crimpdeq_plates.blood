@@ -47,7 +47,8 @@ priv fn plastic(albedo: bloodshot.V3) -> bloodshot.Material3D {
         weather: bloodshot.Weathering { ao_strength: 0.35, ao_radius: 0.05, ao_color: v(0.25, 0.25, 0.28), roughness_breakup: 0.25, micro_bump: 0.02, scale: 60.0 }
     }
 }
-priv fn teal() -> bloodshot.Material3D { plastic(bloodshot.V3.srgb(18u8, 138u8, 126u8)) }
+/// Renders as the blue of the buttons on crimpdeq.com (#4fc3f7); the lights wash out the plain value.
+priv fn shell() -> bloodshot.Material3D { plastic(bloodshot.V3.srgb(0u8, 184u8, 252u8)) }
 priv fn steel() -> bloodshot.Material3D {
     bloodshot.Material3D { albedo: v(0.62, 0.63, 0.65), metallic: 1.0, roughness: 0.34 }
 }
@@ -90,12 +91,12 @@ priv fn pcb(k: Kit, mut s: bloodshot.Scene3D, a: bloodshot.Transform3D, b: blood
 }
 
 priv fn device(k: Kit, mut s: bloodshot.Scene3D, a: bloodshot.Transform3D, b: bloodshot.Transform3D, oa: Open, ob: Open) {
-    put(mut s, k.mesh("case_main"), a, b, teal())
+    put(mut s, k.mesh("case_main"), a, b, shell())
     put(mut s, k.mesh("switch"), a, b, dark())
     put(mut s, k.mesh("loadcell"), lift(a, oa.cell), lift(b, ob.cell), steel())
     put(mut s, k.mesh("gauge"), lift(a, oa.cell), lift(b, ob.cell), bloodshot.Material3D { albedo: v(0.75, 0.75, 0.73) })
     put(mut s, k.mesh("rings"), lift(a, oa.cell), lift(b, ob.cell), bloodshot.Material3D { albedo: v(0.78, 0.74, 0.62), metallic: 1.0, roughness: 0.2 })
-    put(mut s, k.mesh("case_lid"), lift(a, oa.lid), lift(b, ob.lid), teal())
+    put(mut s, k.mesh("case_lid"), lift(a, oa.lid), lift(b, ob.lid), shell())
     put(mut s, k.mesh("screws"), lift(a, oa.screws), lift(b, ob.screws), bloodshot.Material3D { albedo: v(0.7, 0.7, 0.72), metallic: 1.0, roughness: 0.25 })
     if oa.lid > 0.001 || ob.lid > 0.001 {
         put(mut s, k.mesh("battery"), lift(a, oa.battery), lift(b, ob.battery), bloodshot.Material3D { albedo: v(0.6, 0.61, 0.63), metallic: 0.7, roughness: 0.42 })
