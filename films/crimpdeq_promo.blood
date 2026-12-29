@@ -1,0 +1,567 @@
+/// Crimpdeq, the promo. Type, app footage, source code and sound over the path-traced plates of
+/// `crimpdeq_plates`. Stage coordinates: 960 x 540 points, cuts on the 120 BPM beat.
+namespace bloodshot.crimpdeq_promo
+
+priv const HERO: f32 = 4.0
+priv const USE: f32 = 9.0
+priv const APP: f32 = 17.0
+priv const HARD: f32 = 39.0
+priv const DOCS: f32 = 50.0
+priv const PLATFORM: f32 = 55.0
+priv const CARD: f32 = 67.0
+priv const END: f32 = 75.0
+
+priv const TITLE: u8 = 16u8
+priv const BODY: u8 = 17u8
+priv const LABEL: u8 = 18u8
+
+priv const LEFT: f32 = 72.0
+
+priv const WHITE: ui.Color = ui.Color.srgb(240u8, 245u8, 250u8, 1.0)
+priv const SOFT: ui.Color = ui.Color.srgb(178u8, 196u8, 214u8, 1.0)
+priv const BLUE: ui.Color = ui.Color.srgb(79u8, 195u8, 247u8, 1.0)
+priv const ORANGE: ui.Color = ui.Color.srgb(249u8, 135u8, 60u8, 1.0)
+priv const GREEN: ui.Color = ui.Color.srgb(126u8, 214u8, 172u8, 1.0)
+priv const PANEL: ui.Color = ui.Color.srgb(15u8, 24u8, 36u8, 1.0)
+priv const EDGE: ui.Color = ui.Color.srgb(43u8, 63u8, 83u8, 1.0)
+
+priv fn mix(a: f32, b: f32, u: f32) -> f32 { a + (b - a) * u }
+
+/// Critically damped arrival, 0 to 1.
+priv fn arrive(t: f32, at: f32, over: f32) -> f32 { bloodshot.type_spring(t - at, over, 1.0) }
+
+priv fn lin(t: f32, at: f32, over: f32) -> f32 { ui.clamp01((t - at) / over) }
+
+priv fn glide(t: f32, at: f32, over: f32) -> f32 { bloodshot.smoother(lin(t, at, over)) }
+
+/// One line of type on its own layer: it rises into place and, when `off` is set, leaves upward.
+@derive(Copy)
+priv struct Line { x: f32, y: f32, pt: f32, face: u8, ink: ui.Color, on: f32, off: f32 = 1000.0 }
+
+priv fn say(mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, key: str, text: str, l: Line, t: f32) {
+    if t <= l.on || t >= l.off + 0.24 { return }
+    let p = arrive(t, l.on, 0.75)
+    let out = lin(t, l.off, 0.24)
+    stage.layer_begin(v, bloodshot.gpu.LayerTransform {
+        ty: (1.0 - p) * (12.0 + l.pt * 0.35) - 8.0 * out * out
+        opacity: lin(t, l.on, 0.30) * (1.0 - out)
+        blur_px: 7.0 * (1.0 - lin(t, l.on, 0.34))
+    })
+    bloodshot.draw_text(mut v, mut stage, key, text, bloodshot.TextSpec { x: l.x, y: l.y, size_pt: l.pt, face: l.face, ink: l.ink })
+    stage.layer_end(v)
+}
+
+/// The left-hand column every chapter shares.
+@derive(Copy)
+priv struct Column { x: f32, y: f32, pt: f32, on: f32 }
+
+priv fn chapter(mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, key: str, title: str, lines: [str], c: Column, t: f32) {
+    say(mut v, mut stage, "${key}t", title, Line { x: c.x - 2.0, y: c.y, pt: c.pt, face: TITLE, ink: WHITE, on: c.on }, t)
+    let top = c.y + c.pt * 1.23 + 14.0
+    let y = top
+    for i in 0..lines.len {
+        // An empty line is half a line of space.
+        if lines[i].len == 0 { y += 16.0; continue }
+        let l = Line { x: c.x, y, pt: 24.0, face: BODY, ink: SOFT, on: c.on + 0.22 + 0.10 * i.to_f32() }
+        y += 34.0
+        say(mut v, mut stage, "${key}l$i", lines[i], l, t)
+    }
+}
+
+/// Everything below is measured or opened once, before the first frame.
+@derive(Copy)
+pub struct Promo {
+    plates: bloodshot.VideoPlate
+    phone: bloodshot.VideoPlate
+    workout: bloodshot.VideoPlate
+    case_up: bloodshot.VideoPlate
+    board: bloodshot.VideoPlate
+    ask_w: f32
+    digit_w: [f32; 10]
+    em: f32
+    name_w: f32
+    build_w: f32
+    site_w: f32
+    hub_w: f32
+    git_w: f32
+    note_w: f32
+    mail_w: f32
+}
+
+/// The reading's type size.
+priv const READ: f32 = 104.0
+
+/// The pull in `crimpdeq_plates`, in kilos.
+priv fn held(t: f32, a: f32, b: f32) -> f32 {
+    bloodshot.smoother((t - a) / 0.55) * (1.0 - bloodshot.smoother((t - b) / 0.40)) * (1.0 + 0.018 * std.f32.sin(t * 9.0) + 0.012 * std.f32.sin(t * 17.0))
+}
+priv fn kilos(t: f32) -> f32 { 23.6 * held(t, 1.65, 3.4) + 30.6 * held(t, 4.9, 7.5) }
+
+/// One figure centred in a fixed cell, so the reading never shuffles sideways.
+priv fn figure(p: Promo, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>, key: str, d: u64, x: f32, cell: f32, ink: ui.Color) {
+    let spec = bloodshot.TextSpec { x: x + (cell - p.digit_w[d]) * 0.5, y: 308.0, size_pt: READ, face: TITLE, ink, loose: 1.0 }
+    bloodshot.draw_text(mut v, mut stage, key, "$d", spec)
+}
+
+/// What the device is for, in plain words, beside a hand pulling on a Photon grip.
+priv fn use_it(p: Promo, t: f32, tick: f32, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+    say(mut v, mut stage, "ua", "It measures force", Line { x: LEFT - 1.0, y: 84.0, pt: 48.0, face: TITLE, ink: WHITE, on: 0.10 }, t)
+    // The three uses arrive one by one and stay, so there is time to read them.
+    let verbs: [str] = ["Measure", "Train", "Evaluate"]
+    let whats: [str] = ["your pull, live on your phone", "your finger strength", "your progress over time"]
+    let ons: [f32; 3] = [0.5, 2.5, 4.5]
+    for i in 0..3 {
+        let y = 166.0 + 42.0 * i.to_f32()
+        say(mut v, mut stage, "uv$i", verbs[i], Line { x: LEFT, y, pt: 28.0, face: TITLE, ink: BLUE, on: ons[i] }, t)
+        say(mut v, mut stage, "uw$i", whats[i], Line { x: LEFT + 146.0, y: y + 3.0, pt: 24.0, face: BODY, ink: SOFT, on: ons[i] + 0.10 }, t)
+    }
+
+    // The reading refreshes ten times a second, like a display would.
+    let shown = std.f32.floor(tick * 10.0) / 10.0
+    let now = kilos(shown)
+    let best: f32 = 0.0
+    for i in 0..81 {
+        let at = i.to_f32() * 0.1
+        if at <= shown + 0.001 { best = std.num.max<f32>(best, kilos(at)) }
+    }
+    let tenths = (now * 10.0 + 0.5).to_u64()
+    let a = arrive(t, 0.55, 0.75)
+    stage.layer_begin(v, bloodshot.gpu.LayerTransform { ty: 26.0 * (1.0 - a), opacity: lin(t, 0.55, 0.30) })
+    let cell: f32 = 66.0
+    let x = LEFT - 4.0
+    // The tens figure exists only from 10 kg up. It fades inside the tenth it arrives or leaves in.
+    let since = tick - shown
+    let enter = if kilos(shown - 0.1) < 9.95 { ui.clamp01((since + 0.02) / 0.06) } else { 1.0 }
+    let leave = if kilos(shown + 0.1) < 9.95 { ui.clamp01((0.1 - since) / 0.06) } else { 1.0 }
+    let lead = enter * leave
+    if tenths >= 100 { figure(p, mut stage, mut v, "r2", tenths / 100, x, cell, ui.Color.srgb(240u8, 245u8, 250u8, lead)) }
+    figure(p, mut stage, mut v, "r1", tenths / 10 % 10, x + cell, cell, WHITE)
+    let point = bloodshot.PanelSpec { radius: 6.0, fill: WHITE }
+    let _ = bloodshot.draw_panel(mut v, "dot", ui.Rect.new(x + 2.0 * cell + 4.0, 390.0, 12.0, 12.0), point)
+    figure(p, mut stage, mut v, "r0", tenths % 10, x + 2.0 * cell + 20.0, cell, WHITE)
+    bloodshot.draw_text(mut v, mut stage, "unit", "kg", bloodshot.TextSpec { x: x + 3.0 * cell + 34.0, y: 354.0, size_pt: 46.0, face: TITLE, ink: SOFT })
+    // Effort bar, with a mark at the best pull so far.
+    let w: f32 = 380.0
+    let _ = bloodshot.draw_panel(mut v, "track", ui.Rect.new(LEFT, 440.0, w, 10.0), bloodshot.PanelSpec { radius: 5.0, fill: EDGE })
+    let smooth = std.num.max<f32>(kilos(t), 0.0) / 40.0
+    let _ = bloodshot.draw_panel(mut v, "fill", ui.Rect.new(LEFT, 440.0, std.num.max<f32>(w * smooth, 10.0), 10.0), bloodshot.PanelSpec { radius: 5.0, fill: BLUE })
+    stage.layer_end(v)
+    let mark = lin(t, 2.35, 0.3)
+    if mark > 0.0 {
+        let run: f32 = 0.0
+        for i in 0..161 {
+            let at = i.to_f32() * 0.05
+            if at <= t { run = std.num.max<f32>(run, kilos(at)) }
+        }
+        let mx = LEFT + w * std.num.max<f32>(run, kilos(t)) / 40.0
+        let b10 = (best * 10.0 + 0.5).to_u64()
+        stage.layer_begin(v, bloodshot.gpu.LayerTransform { opacity: mark })
+        let _ = bloodshot.draw_panel(mut v, "mark", ui.Rect.new(mx - 1.5, 434.0, 3.0, 22.0), bloodshot.PanelSpec { radius: 1.5, fill: ORANGE })
+        bloodshot.draw_text(mut v, mut stage, "best", "Best ${b10 / 10}.${b10 % 10} kg", bloodshot.TextSpec { x: LEFT, y: 462.0, size_pt: 20.0, face: BODY, ink: ORANGE })
+        stage.layer_end(v)
+    }
+}
+
+priv const RATES: [f32; 7] = [11.0, 16.0, 23.0, 32.0, 44.0, 62.0, 86.0]
+
+/// A pull on the sensor: rise, a held plateau that shakes a little, release.
+priv fn pull(x: f32) -> f32 {
+    let up = bloodshot.smoother(ui.clamp01((x - 0.10) / 0.13))
+    let down = 1.0 - bloodshot.smoother(ui.clamp01((x - 0.78) / 0.10))
+    let shake = 0.045 * std.f32.sin(x * 61.0) + 0.030 * std.f32.sin(x * 113.0 + 1.0) - 0.16 * (x - 0.23)
+    up * down * (0.86 + shake)
+}
+
+/// The firmware in a card: its sample rates, and the same pull read at the highlighted one.
+priv fn code_card(p: Promo, x: f32, y: f32, t: f32, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+    let w: f32 = 264.0
+    let step = std.num.clamp<f32>(std.f32.floor((t - 2.0) / 0.5), 0.0, 6.0)
+    let _ = bloodshot.draw_panel(mut v, "card", ui.Rect.new(x, y, w, 244.0), bloodshot.PanelSpec { radius: 14.0, fill: PANEL, border: EDGE, border_w: 1.0 })
+    let _ = bloodshot.draw_panel(mut v, "rule", ui.Rect.new(x + 1.0, y + 28.0, w - 2.0, 1.0), bloodshot.PanelSpec { fill: EDGE })
+    // The highlighted rate moves down one line per beat.
+    let row = std.num.max<f32>(std.num.min<f32>(step, mix(step - 1.0, step, arrive(t, 2.0 + 0.5 * step, 0.28))), 0.0)
+    let bar = ui.Rect.new(x + 8.0, y + 52.0 + 16.0 * row, w - 16.0, 16.0)
+    let _ = bloodshot.draw_panel(mut v, "bar", bar, bloodshot.PanelSpec { radius: 5.0, fill: ui.Color.srgb(79u8, 195u8, 247u8, 0.09) })
+    bloodshot.draw_text(mut v, mut stage, "file", "src/ads1220.rs", bloodshot.TextSpec { x: x + 16.0, y: y + 6.0, size_pt: 12.0, face: ui.FACE_MONO, ink: SOFT })
+    let col = p.em
+    let mono = bloodshot.TextSpec { x: x + 16.0, y: y + 35.0, size_pt: 12.0, face: ui.FACE_MONO, ink: WHITE }
+    bloodshot.draw_text(mut v, mut stage, "k0", "pub enum", bloodshot.TextSpec { ink: ORANGE, ..mono })
+    bloodshot.draw_text(mut v, mut stage, "k1", "SampleRate", bloodshot.TextSpec { x: mono.x + 9.0 * col, ink: GREEN, ..mono })
+    bloodshot.draw_text(mut v, mut stage, "k2", "{", bloodshot.TextSpec { x: mono.x + 20.0 * col, ..mono })
+    let names: [str] = ["Sps20", "Sps45", "Sps90", "Sps175", "Sps330", "Sps600", "Sps1000"]
+    for i in 0..names.len {
+        let ly = y + 52.0 + 16.0 * i.to_f32()
+        let n = names[i]
+        let at = mono.x + 4.0 * col
+        let after = at + (n.len.to_f32() + 1.0) * col
+        bloodshot.draw_text(mut v, mut stage, "n$i", n, bloodshot.TextSpec { x: at, y: ly, ..mono })
+        bloodshot.draw_text(mut v, mut stage, "e$i", "=", bloodshot.TextSpec { x: after, y: ly, ink: SOFT, ..mono })
+        bloodshot.draw_text(mut v, mut stage, "d$i", "$i,", bloodshot.TextSpec { x: after + 2.0 * col, y: ly, ink: BLUE, ..mono })
+    }
+    bloodshot.draw_text(mut v, mut stage, "k3", "}", bloodshot.TextSpec { y: y + 164.0, ..mono })
+    let _ = bloodshot.draw_panel(mut v, "zero", ui.Rect.new(x + 16.0, y + 230.0, w - 32.0, 1.0), bloodshot.PanelSpec { fill: EDGE })
+}
+
+/// The pull under the code, as separate layers so each rate can fade to the next.
+priv fn samples(x: f32, y: f32, lift: f32, t: f32, on: f32, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+    for k in 0..7 {
+        let kf = k.to_f32()
+        let from: f32 = if k == 0 { on + 0.1 } else { 2.0 + 0.5 * kf }
+        let to: f32 = if k == 6 { 100.0 } else { 2.5 + 0.5 * kf }
+        let show = lin(t, from, 0.12) * (1.0 - lin(t, to, 0.12))
+        if show <= 0.001 { continue }
+        stage.layer_begin(v, bloodshot.gpu.LayerTransform { ty: lift, opacity: show })
+        let n = RATES[k].to_u64()
+        let r: f32 = mix(2.6, 1.5, kf / 6.0)
+        for i in 0..n {
+            let u = i.to_f32() / (n - 1).to_f32()
+            let cx = x + 18.0 + 228.0 * u
+            let cy = y + 230.0 - 48.0 * pull(u)
+            let _ = bloodshot.draw_panel(mut v, "s${k}_$i", ui.Rect.new(cx - r, cy - r, 2.0 * r, 2.0 * r), bloodshot.PanelSpec { radius: r, fill: BLUE })
+        }
+        stage.layer_end(v)
+    }
+}
+
+/// The open-source hardware and firmware, side by side.
+priv fn hardware(p: Promo, t: f32, held: u64, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+    let titles: [str] = ["Case", "PCB", "Firmware"]
+    let one: [str] = ["Two 3D-printed parts,", "A 17 × 31.5 mm board with", "Written in Rust. Up to"]
+    let two: [str] = ["closed with four screws.", "Bluetooth and a 24-bit ADC.", "1,000 readings a second."]
+    let repos: [str] = ["crimpdeq-case", "crimpdeq-pcb", "crimpdeq-firmware"]
+    let top: f32 = 96.0
+    say(mut v, mut stage, "hos", "Open source", Line { x: 59.0, y: 26.0, pt: 42.0, face: TITLE, ink: WHITE, on: 0.04 }, t)
+    say(mut v, mut stage, "hgh", "github.com/crimpdeq", Line { x: 900.0 - p.git_w, y: 42.0, pt: 24.0, face: BODY, ink: BLUE, on: 0.20 }, t)
+    for i in 0..3 {
+        let on = 0.30 + 0.40 * i.to_f32()
+        if t <= on { continue }
+        let x = 60.0 + 288.0 * i.to_f32()
+        let lift = 50.0 * (1.0 - arrive(t, on, 0.85))
+        stage.layer_begin(v, bloodshot.gpu.LayerTransform { ty: lift, opacity: lin(t, on, 0.28) })
+        if i == 0 { stage.video(p.case_up, held, ui.Rect.new(x, top, 264.0, 244.0), 1.0) }
+        if i == 1 { stage.video(p.board, held, ui.Rect.new(x, top, 264.0, 244.0), 1.0) }
+        if i < 2 {
+            let clear = ui.Color.srgb(0u8, 0u8, 0u8, 0.0)
+            let _ = bloodshot.draw_panel(mut v, "edge$i", ui.Rect.new(x - 0.5, top - 0.5, 265.0, 245.0), bloodshot.PanelSpec { radius: 14.0, fill: clear, border: EDGE, border_w: 1.5 })
+        }
+        if i == 2 { code_card(p, x, top, t, mut stage, mut v) }
+        stage.layer_end(v)
+        if i == 2 { samples(x, top, lift, t, on, mut stage, mut v) }
+        let l = Line { x, y: 380.0, pt: 20.0, face: BODY, ink: SOFT, on: on + 0.25 }
+        say(mut v, mut stage, "ht$i", titles[i], Line { x: x - 1.0, y: 351.0, pt: 30.0, face: TITLE, ink: WHITE, on: on + 0.12 }, t)
+        say(mut v, mut stage, "ha$i", one[i], Line { y: 394.0, ..l }, t)
+        say(mut v, mut stage, "hb$i", two[i], Line { y: 421.0, on: on + 0.32, ..l }, t)
+        say(mut v, mut stage, "hr$i", repos[i], Line { y: 457.0, ink: BLUE, on: on + 0.45, ..l }, t)
+    }
+}
+
+/// A framed phone, 984 x 1892 px of footage, centred on `cx` at scale `s` with its bezel's top at `top`.
+priv fn phone_rect(cx: f32, top: f32, s: f32) -> ui.Rect { ui.Rect.new(cx - 492.0 * s, top - 80.0 * s, 984.0 * s, 1892.0 * s) }
+
+/// When each beat of the app chapter starts.
+priv const TOUR: [f32; 5] = [0.0, 4.5, 9.0, 13.5, 18.0]
+
+priv fn app(p: Promo, t: f32, held: f64, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+    say(mut v, mut stage, "app", "App", Line { x: LEFT - 2.0, y: 120.0, pt: 62.0, face: TITLE, ink: WHITE, on: 0.06 }, t)
+    let heads: [str] = ["See your force live", "Follow guided workouts", "Test your max", "Look back at every session", "Use it anywhere"]
+    let one: [str] = ["Every pull drawn as you pull,", "It sets the target, times each", "Personal bests for each hand,", "Force, holds and effort, saved", "In your browser, or on Android,"]
+    let two: [str] = ["with your peak marked.", "hold and counts the reps.", "and how they change over time.", "on your own device.", "macOS, Windows and Linux."]
+    for i in 0..5 {
+        let on = TOUR[i] + if i == 0 { 0.25 } else { 0.20 }
+        let off: f32 = if i == 4 { 1000.0 } else { TOUR[i + 1] - 0.08 }
+        let l = Line { x: LEFT, y: 262.0, pt: 23.0, face: BODY, ink: SOFT, on: on + 0.12, off }
+        say(mut v, mut stage, "ah$i", heads[i], Line { y: 212.0, pt: 30.0, face: TITLE, ink: BLUE, on, ..l }, t)
+        say(mut v, mut stage, "ao$i", one[i], l, t)
+        say(mut v, mut stage, "aw$i", two[i], Line { y: 295.0, on: on + 0.20, ..l }, t)
+    }
+    say(mut v, mut stage, "aurl", "app.crimpdeq.com", Line { x: LEFT, y: 345.0, pt: 23.0, face: BODY, ink: BLUE, on: TOUR[4] + 0.55 }, t)
+
+    // Each screen rises over the last. For the final beat the three training screens fan out.
+    let fan = glide(t, TOUR[4] - 0.05, 0.9)
+    let big: f32 = 0.292
+    let small: f32 = 0.196
+    let slots: [f32; 3] = [532.0, 696.0, 860.0]
+    let drop: f32 = 560.0
+    if t < TOUR[1] + 0.9 {
+        // Start close on the reading, then pull back to the whole phone.
+        let back = glide(t, 1.7, 1.2)
+        let s = mix(0.47, big, back)
+        let under = arrive(t, TOUR[1], 0.8)
+        stage.layer_begin(v, bloodshot.gpu.LayerTransform { anchor_x: 676.0, anchor_y: 270.0, sx: 1.0 - 0.06 * under, sy: 1.0 - 0.06 * under, opacity: lin(t, 0.10, 0.28) * (1.0 - lin(t, TOUR[1] + 0.25, 0.35)) })
+        stage.bleed_begin(v)
+        stage.video(p.phone, bloodshot.ms(300) + bloodshot.sec(held), phone_rect(mix(690.0, 676.0, back), mix(24.0, 17.0, back) + 70.0 * (1.0 - arrive(t, 0.10, 0.9)), s), 1.0)
+        stage.bleed_end(v)
+        stage.layer_end(v)
+    }
+    for i in 0..3 {
+        let from = TOUR[i + 1]
+        if t <= from { continue }
+        let up = arrive(t, from, 0.8)
+        // A covered screen steps back and fades, then returns for the fan.
+        let next: f32 = if i < 2 { TOUR[i + 2] } else { 1000.0 }
+        let under = arrive(t, next, 0.8) * (1.0 - fan)
+        let hide = if i < 2 { lin(t, next + 0.25, 0.35) * (1.0 - lin(t, TOUR[4], 0.30)) } else { 0.0 }
+        if hide >= 0.999 { continue }
+        let s = mix(big, small, fan)
+        let cx = mix(676.0, slots[i], fan)
+        let top = mix(17.0, 100.0, fan) + drop * (1.0 - up)
+        stage.layer_begin(v, bloodshot.gpu.LayerTransform { anchor_x: 676.0, anchor_y: 270.0, sx: 1.0 - 0.06 * under, sy: 1.0 - 0.06 * under, opacity: (1.0 - hide) * lin(t, from, 0.12) })
+        stage.bleed_begin(v)
+        if i == 0 {
+            stage.video(p.workout, bloodshot.sec(std.num.clamp<f64>(held - TOUR[1].to_f64(), 0.0, 8.1)), phone_rect(cx, top, s), 1.0)
+        } else {
+            stage.image(if i == 1 { 6u32 } else { 7u32 }, phone_rect(cx, top, s), 1.0)
+        }
+        stage.bleed_end(v)
+        stage.layer_end(v)
+    }
+}
+
+priv fn docs(t: f32, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+    // Three chapters of the book, each sliding over the last.
+    let at: [f32; 3] = [0.05, 1.7, 3.2]
+    let slot: [u32; 3] = [3u32, 4u32, 5u32]
+    for i in 0..3 {
+        if t <= at[i] { continue }
+        let a = arrive(t, at[i], 0.85)
+        let under: f32 = 0.0
+        for j in (i + 1)..3 { under += arrive(t, at[j], 0.85) }
+        stage.layer_begin(v, bloodshot.gpu.LayerTransform {
+            anchor_x: 960.0, anchor_y: 70.0, sx: 1.0 - 0.05 * under, sy: 1.0 - 0.05 * under
+            ty: 470.0 * (1.0 - a) - 26.0 * under, opacity: lin(t, at[i], 0.16)
+        })
+        stage.bleed_begin(v)
+        stage.image(slot[i], ui.Rect.new(420.0, 106.0, 640.0, 400.0), 1.0)
+        stage.bleed_end(v)
+        stage.layer_end(v)
+    }
+    let copy: [str] = ["Build it, flash it,", "calibrate it."]
+    chapter(mut v, mut stage, "dc", "Docs", copy, Column { x: LEFT, y: 166.0, pt: 62.0, on: 0.06 }, t)
+    say(mut v, mut stage, "dcu", "book.crimpdeq.com", Line { x: LEFT, y: 346.0, pt: 24.0, face: BODY, ink: BLUE, on: 0.55 }, t)
+}
+
+priv fn platform(t: f32, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+    let x: f32 = 474.0
+    say(mut v, mut stage, "pt", "Crimpdeq Platform", Line { x: x - 1.0, y: 56.0, pt: 46.0, face: TITLE, ink: WHITE, on: 0.10 }, t)
+    let l = Line { x, y: 124.0, pt: 23.0, face: BODY, ink: SOFT, on: 0.35, off: 4.70 }
+    say(mut v, mut stage, "p1", "A finger dynamometer you can print,", l, t)
+    say(mut v, mut stage, "p2", "with a mount for your Crimpdeq.", Line { y: 156.0, on: 0.45, ..l }, t)
+    say(mut v, mut stage, "p3", "Stoppers set the edge depth,", Line { on: 4.95, off: 8.05, ..l }, t)
+    say(mut v, mut stage, "p4", "from 25 down to 10 mm.", Line { y: 156.0, on: 5.05, off: 8.05, ..l }, t)
+    say(mut v, mut stage, "p5", "The palm rest slides to fit your hand", Line { on: 8.30, off: 1000.0, ..l }, t)
+    say(mut v, mut stage, "p6", "and locks in seven positions.", Line { y: 156.0, on: 8.40, off: 1000.0, ..l }, t)
+    say(mut v, mut stage, "p7", "platform.crimpdeq.com", Line { y: 196.0, ink: BLUE, on: 5.15, off: 1000.0, ..l }, t)
+}
+
+/// One centred line of the end card. `w` is its measured width.
+priv fn centred(w: f32, y: f32, pt: f32, face: u8, ink: ui.Color, on: f32) -> Line {
+    Line { x: 480.0 - w * 0.5, y, pt, face, ink, on }
+}
+
+priv fn card(p: Promo, t: f32, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+    let a = arrive(t, 0.02, 0.8)
+    stage.layer_begin(v, bloodshot.gpu.LayerTransform { anchor_x: 480.0, anchor_y: 90.0, sx: 0.86 + 0.14 * a, sy: 0.86 + 0.14 * a, opacity: lin(t, 0.02, 0.25) })
+    stage.image(2u32, ui.Rect.new(429.0, 38.0, 102.0, 102.0), 1.0)
+    stage.layer_end(v)
+    say(mut v, mut stage, "e0", "Crimpdeq", centred(p.name_w, 146.0, 66.0, TITLE, WHITE, 0.12), t)
+    say(mut v, mut stage, "e1", "Build your own", centred(p.build_w, 238.0, 24.0, BODY, SOFT, 0.40), t)
+    say(mut v, mut stage, "e2", "crimpdeq.com", centred(p.site_w, 268.0, 36.0, TITLE, BLUE, 0.55), t)
+    stage.layer_begin(v, bloodshot.gpu.LayerTransform { anchor_x: 480.0, anchor_y: 338.0, sx: 1.0, sy: 1.0, opacity: lin(t, 0.80, 0.50) })
+    let _ = bloodshot.draw_panel(mut v, "rule", ui.Rect.new(370.0, 338.0, 220.0, 1.0), bloodshot.PanelSpec { fill: EDGE })
+    stage.layer_end(v)
+    say(mut v, mut stage, "e3", "Want one, but can’t build it yourself? Email me", centred(p.note_w, 362.0, 24.0, BODY, SOFT, 1.05), t)
+    say(mut v, mut stage, "e4", "sergio.gasquez@gmail.com", centred(p.mail_w, 394.0, 32.0, TITLE, WHITE, 1.20), t)
+    say(mut v, mut stage, "e5", "github.com/crimpdeq", centred(p.hub_w, 470.0, 20.0, BODY, SOFT, 1.60), t)
+}
+
+impl bloodshot.Painter for Promo {
+    fn draw(p: Promo, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+        let t = bloodshot.secs(sample.t_ns)
+        // Footage holds one picture through the shutter, half a frame inside its slot.
+        let f = (sample.frame.to_f64() + 0.5) / 60.0
+        let full = ui.Rect.new(0.0, 0.0, 960.0, 540.0)
+        let root = v.style(ui.Style { bg: .Some(ui.Color.srgb(7u8, 12u8, 20u8, 1.0)) })
+        v.stack("root", ui.Box { style: root, w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut v =>
+            let on_plate = t < APP || (t >= PLATFORM && t < CARD)
+            if on_plate {
+                if t < HERO { stage.image(1u32, full, 1.0) }
+                let src: f64 = if t < HERO { std.num.clamp<f64>(f - 0.8, 0.0, 3.48) } else if t < USE { f - 0.5 } else if t < APP { f + 23.0 } else { f - 35.0 }
+                stage.video(p.plates, bloodshot.sec(src), full, if t < HERO { glide(t, 1.7, 0.6) } else { 1.0 })
+            } else {
+                stage.image(1u32, full, 1.0)
+            }
+            if t < HERO {
+                say(mut v, mut stage, "ask", "How strong are your fingers?", Line { x: 480.0 - p.ask_w * 0.5, y: 236.0, pt: 52.0, face: TITLE, ink: WHITE, on: 0.10, off: 1.62 }, t)
+            } else if t < USE {
+                let copy: [str] = ["The open-source force sensor", "for climbers, coaches", "and therapists."]
+                chapter(mut v, mut stage, "h", "Crimpdeq", copy, Column { x: LEFT, y: 148.0, pt: 84.0, on: 0.08 }, t - HERO)
+            } else if t < APP {
+                use_it(p, t - USE, f.to_f32() - USE, mut stage, mut v)
+            } else if t < HARD {
+                app(p, t - APP, f - APP.to_f64(), mut stage, mut v)
+            } else if t < DOCS {
+                hardware(p, t - HARD, bloodshot.sec(std.num.min<f64>(f - HARD.to_f64(), 10.98)), mut stage, mut v)
+            } else if t < PLATFORM {
+                docs(t - DOCS, mut stage, mut v)
+            } else if t < CARD {
+                platform(t - PLATFORM, mut stage, mut v)
+            } else {
+                card(p, t - CARD, mut stage, mut v)
+            }
+        }
+    }
+}
+
+priv fn at(s: f64) -> u64 { bloodshot.sec(s) }
+
+/// D minor, i VI III VII, two seconds a chord. Drums arrive with the device, thin out for the
+/// docs, and come back for the platform.
+priv fn soundtrack(path: str) needs { std.sys.Fs } fails { bloodshot.Error } {
+    let dur = at(END.to_f64())
+    let key = audio.Key.d_minor()
+    let sc = audio.Score.new(audio.Groove.straight(120.0).with_humanize_ms(3.0), key, dur)
+    let kit = audio.Rack.braun_kit().bright(0.85)
+    let glass = audio.Rack.glass_fm_pluck()
+    let sub = audio.Rack.warm_analog_sub()
+    let roots: [i32; 4] = [1i32, 6i32, 3i32, 7i32]
+    let octs: [i32; 4] = [4i32, 3i32, 4i32, 3i32]
+    for i in 0..37 {
+        let s = if i == 0 { 0.0 } else { 2.0 * i.to_f64() - 1.0 }
+        // The end card walks home: III, VII, i.
+        let deg = if s == 67.0 { 3i32 } else if s == 69.0 { 7i32 } else if s == 71.0 { 1i32 } else { roots[i % 4] }
+        let oct = if s == 69.0 { 3i32 } else if s == 67.0 || s == 71.0 { 4i32 } else { octs[i % 4] }
+        let chord = audio.Chord.open_studio(key, deg, oct)
+        let full = (s >= 9.0 && s < 49.0) || (s >= 55.0 && s < 67.0)
+        sc.glass_chord_ns(glass.room(0.62), at(s), chord, if full { 0.30 } else { 0.38 }, 60.0, if s >= 67.0 { 3.2 } else { 1.6 }, 6.0, 18.0)
+        if s >= 5.0 && s < 67.0 {
+            // An eighth-note climb through the chord, twice a bar.
+            sc.pluck_chord_ns(glass, at(s), chord, if full { 0.50 } else { 0.36 }, 250.0)
+            sc.pluck_chord_ns(glass, at(s + 1.0), chord, if full { 0.44 } else { 0.32 }, 250.0)
+            if full {
+                // The same chord an octave up, off the beat: the glitter on top.
+                let high = audio.Chord.open_studio(key, deg, oct + 1i32)
+                sc.pluck_chord_ns(glass.bright(0.95).room(0.6), at(s + 0.125), high, 0.40, 375.0)
+            }
+        }
+        if full {
+            let low = key.degree_midi(deg, oct - 2i32).to_f32()
+            for (d, len) in [(0.0f64, 0.42f64), (0.75, 0.20), (1.0, 0.42), (1.75, 0.20)] {
+                sc.bass_note_ns(sub, at(s + d), at(len), low, 0.46, 0.0)
+            }
+        }
+    }
+    for i in 0..140 {
+        let s = 0.5 * i.to_f64()
+        let main = (s >= 9.0 && s < 50.0) || (s >= 55.0 && s < 67.0)
+        let light = (s >= 4.0 && s < 9.0)
+        if main || light {
+            sc.drum_hit(audio.DrumSpec { rack: kit, at_ns: at(s), role: audio.PadRole.Kick, vel: if main { 0.86 } else { 0.64 } })
+            sc.sidechain_pulse_ns(at(s), if main { 0.7 } else { 0.4 })
+        }
+        if main {
+            sc.drum_hit(audio.DrumSpec { rack: kit, at_ns: at(s + 0.25), role: audio.PadRole.ClosedHat, vel: 1.10, pan: .Some(0.22) })
+            sc.drum_hit(audio.DrumSpec { rack: kit, at_ns: at(s + 0.375), role: audio.PadRole.ClosedHat, vel: 0.62, pan: .Some(-0.25) })
+            if i % 2 == 1 && s >= 17.0 { sc.drum_hit(audio.DrumSpec { rack: kit, at_ns: at(s), role: audio.PadRole.Clap, vel: 0.80 }) }
+        }
+    }
+    for (s, vel) in [(4.0f64, 0.80f32), (9.0, 0.55), (55.0, 0.80), (67.0, 0.95)] {
+        sc.boom(audio.BoomSpec { at_ns: at(s), midi: 38.0, vel, decay_ms: 900.0, punch: 0.6, grit: 0.2, room: 0.5 })
+    }
+    for s in [4.0f64, 55.0, 67.0] {
+        sc.swell(audio.SwellCue { end_ns: at(s), len_ns: at(1.4), midi: 62.0, gain_db: -11.0, bright: 0.5, breath: 0.55 })
+    }
+    sc.master_target(-16.0, -1.5)
+    sc.tail_fade(at(73.0))
+
+    let g = bloodshot.MixGraph.new(dur, 48000u32)
+    g.add_music(sc.bounce_raw(audio.KitBank.empty()), 0, 0, dur, 0.0)
+    // Chapter changes move air; parts that land on screen click.
+    for (s, pan) in [(9.0f64, 0.5f32), (17.0, 0.4), (21.5, 0.2), (26.0, 0.2), (30.5, 0.2), (35.0, 0.4), (39.0, 0.4), (50.0, 0.4)] {
+        g.foley.whoosh(at(s - 0.14), 340.0, 500.0, 2100.0, 0.0 - pan, pan, audio.sfx.FoleyLevel.Bed)
+    }
+    for (s, hz, pan) in [
+        (10.5f64, 294.0f64, 0.35f32), (11.5, 330.0, -0.3), (13.5, 392.0, -0.3), (55.6, 330.0, -0.2), (56.6, 392.0, 0.1), (57.4, 440.0, -0.2), (58.0, 494.0, 0.0), (58.6, 523.0, 0.3), (59.3, 587.0, 0.4),
+        (59.7, 659.0, -0.5), (61.8, 587.0, 0.0), (62.7, 659.0, 0.0), (65.6, 523.0, 0.4)
+    ] {
+        g.foley.lock_hit(at(s), hz, pan, audio.sfx.FoleyLevel.Tactile)
+    }
+    for i in 0..7 { g.foley.cascade_tick(at(41.0 + 0.5 * i.to_f64()), i, 0.35, audio.sfx.FoleyLevel.Tactile) }
+    g.foley.page_flip(at(50.05), 0.3, 0.30)
+    g.foley.page_flip(at(51.7), 0.3, 0.30)
+    g.foley.page_flip(at(53.2), 0.3, 0.30)
+    g.target_lufs = -15.0
+    g.max_dbtp = -1.5
+    bloodshot.write_wav_i16(path, g.bounce_report().buffer)?
+}
+
+priv fn film(plates: bloodshot.VideoPlate, phone: bloodshot.VideoPlate, workout: bloodshot.VideoPlate, case_up: bloodshot.VideoPlate, board: bloodshot.VideoPlate) -> bloodshot.Scene<Promo> needs { std.sys.Fs, bloodshot.TextHost } fails { bloodshot.Error } {
+    for (path, slot) in [("SpaceGrotesk-Bold", TITLE), ("Inter-Medium", BODY), ("SpaceGrotesk-Medium", LABEL)] {
+        if !bloodshot.register_font_file("target/crimpdeq/$path.ttf", slot) {
+            fail bloodshot.err(bloodshot.ErrorKind.Io, "cannot register $path")
+        }
+    }
+    let seq = bloodshot.Seq.new()
+    let zero: f32 = 0.0
+    let cuts: Vec<u64> = []
+    for (name, s) in [
+        ("Question", zero), ("Crimpdeq", HERO), ("What it does", USE), ("App", APP),
+        ("Open source: case, PCB, firmware", HARD), ("Docs", DOCS), ("Platform", PLATFORM), ("End card", CARD)
+    ] {
+        seq.seek(at(s.to_f64()))
+        let _ = seq.beat(name)
+        if s > 0.0 { cuts.push(at(s.to_f64())) }
+    }
+    seq.seek(at(END.to_f64()))
+    let wav = "target/crimpdeq/promo.wav"
+    soundtrack(wav)?
+    bloodshot.Scene<Promo> {
+        title: "Crimpdeq", duration_ns: at(END.to_f64()), tl: seq.compile_timeline()?
+        spec: bloodshot.CanvasSpec.hd1080p60()
+        rig: Promo {
+            plates, phone, workout, case_up, board
+            ask_w: bloodshot.exact_advance("How strong are your fingers?", 52.0, TITLE)
+            digit_w: [bloodshot.exact_advance("0", READ, TITLE), bloodshot.exact_advance("1", READ, TITLE), bloodshot.exact_advance("2", READ, TITLE), bloodshot.exact_advance("3", READ, TITLE), bloodshot.exact_advance("4", READ, TITLE), bloodshot.exact_advance("5", READ, TITLE), bloodshot.exact_advance("6", READ, TITLE), bloodshot.exact_advance("7", READ, TITLE), bloodshot.exact_advance("8", READ, TITLE), bloodshot.exact_advance("9", READ, TITLE)]
+            em: bloodshot.exact_advance("0000000000", 12.0, ui.FACE_MONO) / 10.0
+            name_w: bloodshot.exact_advance("Crimpdeq", 66.0, TITLE)
+            build_w: bloodshot.exact_advance("Build your own", 24.0, BODY)
+            site_w: bloodshot.exact_advance("crimpdeq.com", 36.0, TITLE)
+            git_w: bloodshot.exact_advance("github.com/crimpdeq", 24.0, BODY)
+            hub_w: bloodshot.exact_advance("github.com/crimpdeq", 20.0, BODY)
+            note_w: bloodshot.exact_advance("Want one, but can’t build it yourself? Email me", 24.0, BODY)
+            mail_w: bloodshot.exact_advance("sergio.gasquez@gmail.com", 32.0, TITLE)
+        }
+        audio: [bloodshot.AudioClip.single(wav)], cuts
+        fonts: [
+            bloodshot.FontSpec { slot: TITLE, spec: "target/crimpdeq/SpaceGrotesk-Bold.ttf" }
+            bloodshot.FontSpec { slot: BODY, spec: "target/crimpdeq/Inter-Medium.ttf" }
+            bloodshot.FontSpec { slot: LABEL, spec: "target/crimpdeq/SpaceGrotesk-Medium.ttf" }
+        ]
+        images: [
+            bloodshot.ImageSpec { slot: 1u32, path: "target/crimpdeq/bg.png" }
+            bloodshot.ImageSpec { slot: 2u32, path: "target/crimpdeq/logo.png" }
+            bloodshot.ImageSpec { slot: 3u32, path: "target/crimpdeq/doc_asm.png" }
+            bloodshot.ImageSpec { slot: 4u32, path: "target/crimpdeq/doc_flash.png" }
+            bloodshot.ImageSpec { slot: 5u32, path: "target/crimpdeq/doc_cal.png" }
+            bloodshot.ImageSpec { slot: 6u32, path: "target/crimpdeq/app_benchmarks.png" }
+            bloodshot.ImageSpec { slot: 7u32, path: "target/crimpdeq/app_history.png" }
+        ]
+    }
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost } {
+        try {
+            let plates = bloodshot.VideoSource.open("target/crimpdeq/plates.mp4")?
+            defer plates.close()
+            let phone = bloodshot.VideoSource.open("target/crimpdeq/phone.mov")?
+            defer phone.close()
+            let workout = bloodshot.VideoSource.open("target/crimpdeq/workout.mov")?
+            defer workout.close()
+            let case_up = bloodshot.VideoSource.open("target/crimpdeq/case.mov")?
+            defer case_up.close()
+            let board = bloodshot.VideoSource.open("target/crimpdeq/board.mov")?
+            defer board.close()
+            bloodshot.run_cli(film(plates.plate(), phone.plate(), workout.plate(), case_up.plate(), board.plate())?)
+        } catch { e => { std.sys.Stdio.eprintln("Crimpdeq: ${e.detail}"); 1u8 } }
+    }
+}

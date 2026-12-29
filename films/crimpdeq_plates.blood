@@ -1,0 +1,365 @@
+/// Crimpdeq plates. Path-traced shots of the released CAD, composited later by Crimpdeq Promo.
+/// One scene unit is 100 mm. Shots: engraving, hero, exploded case, PCB, platform, pull.
+namespace bloodshot.crimpdeq_plates
+
+priv fn v(x: f32, y: f32, z: f32) -> bloodshot.V3 { bloodshot.v3(x, y, z) }
+priv const UP: bloodshot.V3 = bloodshot.V3 { x: 0.0, y: 1.0, z: 0.0 }
+
+// Shot starts in seconds on the plates clock.
+priv const HERO: f32 = 3.5
+priv const CASE: f32 = 9.0
+priv const BOARD: f32 = 15.0
+priv const PLATFORM: f32 = 20.0
+priv const PULL: f32 = 32.0
+priv const END: f32 = 40.0
+
+pub struct Kit {
+    priv parts: Vec<bloodshot.GlbInstance3D>
+    priv board: Vec<bloodshot.GlbInstance3D>
+    priv rig: Vec<bloodshot.GlbInstance3D>
+    priv app: Vec<bloodshot.Map3D>
+    priv card: bloodshot.MeshId
+    priv sweep: bloodshot.MeshId
+}
+
+priv fn Kit.mesh(k: Kit, name: str) -> bloodshot.MeshId {
+    for i in 0..k.parts.len() {
+        if k.parts[i].name == name { return k.parts[i].part.mesh }
+    }
+    k.card
+}
+
+/// 0 to 1 between `a` and `b`, eased.
+priv fn go(t: f32, a: f32, b: f32) -> f32 {
+    bloodshot.ease_at(bloodshot.Ease.Bezier { x1: 0.45, y1: 0.0, x2: 0.15, y2: 1.0 }, ui.clamp01((t - a) / (b - a)))
+}
+
+/// A part falling into its seat: 1 to 0.
+priv fn drop(t: f32, a: f32) -> f32 {
+    1.0 - bloodshot.ease_at(bloodshot.Ease.Bezier { x1: 0.3, y1: 0.0, x2: 0.2, y2: 1.0 }, ui.clamp01((t - a) / 0.75))
+}
+
+priv fn mix(a: f32, b: f32, u: f32) -> f32 { a + (b - a) * u }
+
+priv fn plastic(albedo: bloodshot.V3) -> bloodshot.Material3D {
+    bloodshot.Material3D {
+        albedo, roughness: 0.42, base_ior: 1.55
+        weather: bloodshot.Weathering { ao_strength: 0.35, ao_radius: 0.05, ao_color: v(0.25, 0.25, 0.28), roughness_breakup: 0.25, micro_bump: 0.02, scale: 60.0 }
+    }
+}
+priv fn teal() -> bloodshot.Material3D { plastic(bloodshot.V3.srgb(18u8, 138u8, 126u8)) }
+priv fn steel() -> bloodshot.Material3D {
+    bloodshot.Material3D { albedo: v(0.62, 0.63, 0.65), metallic: 1.0, roughness: 0.34 }
+}
+priv fn dark() -> bloodshot.Material3D {
+    bloodshot.Material3D { albedo: v(0.012, 0.013, 0.015), roughness: 0.35 }
+}
+
+/// Offsets along the device's own up axis, in units, while the case is open.
+@derive(Copy)
+priv struct Open { lid: f32 = 0.0, board: f32 = 0.0, battery: f32 = 0.0, cell: f32 = 0.0, screws: f32 = 0.0 }
+
+priv fn put(mut s: bloodshot.Scene3D, mesh: bloodshot.MeshId, a: bloodshot.Transform3D, b: bloodshot.Transform3D, m: bloodshot.Material3D) {
+    s.moving_instance(mesh, a, b, m)
+}
+
+priv fn lift(p: bloodshot.Transform3D, dy: f32) -> bloodshot.Transform3D { p.compose(bloodshot.Transform3D.at(v(0.0, dy, 0.0))) }
+
+/// The board's GLB is in millimetres about its own centre, component side up, USB toward -Z.
+priv fn pcb(k: Kit, mut s: bloodshot.Scene3D, a: bloodshot.Transform3D, b: bloodshot.Transform3D) {
+    let fix = bloodshot.Transform3D {}.yaw(std.f32.PI).scaled(0.01, 0.01, 0.01)
+    for i in 0..k.board.len() {
+        let part = k.board[i]
+        let m = part.part.material
+        let lum = m.albedo.x
+        let grey = (m.albedo.x - m.albedo.z).abs() < 0.03
+        let textured = m.albedo_map.index != 0u32
+        let gold = m.albedo.x > 0.6 && m.albedo.z < 0.3
+        let look = if textured {
+            bloodshot.Material3D { roughness: 0.38, clearcoat: 0.5, coat_roughness: 0.12, metallic: 0.0, ..m }
+        } else if gold {
+            bloodshot.Material3D { roughness: 0.25, metallic: 1.0, ..m }
+        } else if grey && lum > 0.2 && lum < 0.95 {
+            bloodshot.Material3D { roughness: 0.28, metallic: 1.0, ..m }
+        } else {
+            bloodshot.Material3D { roughness: 0.45, metallic: 0.0, ..m }
+        }
+        let local = fix.compose(part.world)
+        put(mut s, part.part.mesh, a.compose(local), b.compose(local), look)
+    }
+}
+
+priv fn device(k: Kit, mut s: bloodshot.Scene3D, a: bloodshot.Transform3D, b: bloodshot.Transform3D, oa: Open, ob: Open) {
+    put(mut s, k.mesh("case_main"), a, b, teal())
+    put(mut s, k.mesh("switch"), a, b, dark())
+    put(mut s, k.mesh("loadcell"), lift(a, oa.cell), lift(b, ob.cell), steel())
+    put(mut s, k.mesh("gauge"), lift(a, oa.cell), lift(b, ob.cell), bloodshot.Material3D { albedo: v(0.75, 0.75, 0.73) })
+    put(mut s, k.mesh("rings"), lift(a, oa.cell), lift(b, ob.cell), bloodshot.Material3D { albedo: v(0.78, 0.74, 0.62), metallic: 1.0, roughness: 0.2 })
+    put(mut s, k.mesh("case_lid"), lift(a, oa.lid), lift(b, ob.lid), teal())
+    put(mut s, k.mesh("screws"), lift(a, oa.screws), lift(b, ob.screws), bloodshot.Material3D { albedo: v(0.7, 0.7, 0.72), metallic: 1.0, roughness: 0.25 })
+    if oa.lid > 0.001 || ob.lid > 0.001 {
+        put(mut s, k.mesh("battery"), lift(a, oa.battery), lift(b, ob.battery), bloodshot.Material3D { albedo: v(0.6, 0.61, 0.63), metallic: 0.7, roughness: 0.42 })
+        put(mut s, k.mesh("batcap"), lift(a, oa.battery), lift(b, ob.battery), bloodshot.Material3D { albedo: v(0.72, 0.42, 0.03), roughness: 0.3, clearcoat: 0.6 })
+        let seat = bloodshot.Transform3D.at(v(0.0, 0.2105, 0.077))
+        pcb(k, mut s, lift(a, oa.board).compose(seat), lift(b, ob.board).compose(seat))
+    }
+}
+
+/// Stand the device up with its lid toward the camera and its lettering level.
+priv fn upright(at: bloodshot.V3, turn: f32, nod: f32) -> bloodshot.Transform3D {
+    let face = bloodshot.Transform3D { x: v(0.0, -1.0, 0.0), y: v(0.0, 0.0, 1.0), z: v(-1.0, 0.0, 0.0) }
+    let spin = bloodshot.Transform3D {}.pitch(nod)
+    let hold = bloodshot.Transform3D.at(at).yaw(turn)
+    hold.compose(spin).compose(face).compose(bloodshot.Transform3D.at(v(0.0, -0.13, 0.0)))
+}
+
+priv fn trace(spp: u32, exposure: f32) -> bloodshot.Trace3D {
+    bloodshot.Trace3D {
+        spp, bounces: 4u32, exposure, coverage_filter: 0.6, denoise_passes: 2u32, firefly_limit: 6.0
+        environment: v(0.010, 0.016, 0.026), zenith: v(0.02, 0.03, 0.045)
+    }
+}
+
+priv fn backdrop(k: Kit, mut s: bloodshot.Scene3D, y: f32, tint: f32) {
+    s.instance(k.sweep, bloodshot.Transform3D.at(v(0.0, y, 0.0)), bloodshot.Material3D { albedo: v(0.020, 0.034, 0.055).mul(tint), roughness: 0.6 })
+}
+
+priv fn cam(eye: bloodshot.V3, aim: bloodshot.V3, focus: bloodshot.V3, focal: f32, stop: f32) -> bloodshot.Camera3D {
+    let fwd = aim.sub(eye).unit()
+    bloodshot.Camera3D.photograph(eye, aim, focus.sub(eye).dot(fwd), 0.24, focal, stop)
+}
+
+// Shot 1: a light crosses the engraved name.
+priv fn engraving_cam(t: f32) -> bloodshot.Camera3D {
+    let x = mix(-0.13, 0.10, t / HERO)
+    cam(v(x - 0.18, -0.36, 1.02), v(x, 0.0, 0.0), v(x, -0.02, 0.13), 0.60, 7.0)
+}
+priv fn engraving(k: Kit, mut s: bloodshot.Scene3D, t: f32, dt: f32) {
+    s.begin_shutter(engraving_cam(t), engraving_cam(t + dt), trace(12u32, 1.0))
+    let p = upright(v(0.0, 0.0, 0.0), 0.0, 0.0)
+    device(k, mut s, p, p, Open {}, Open {})
+    let x = mix(-2.6, 2.4, go(t, 0.1, 3.4))
+    s.area_light(k.card, v(x, 1.3, 0.75), v(0.0, 0.0, 0.1), UP, 0.35, 1.8, v(44.0, 50.0, 56.0))
+    s.area_light(k.card, v(-1.8, -1.6, 1.2), v(0.0, 0.0, 0.0), UP, 1.0, 1.0, v(5.0, 8.0, 11.0))
+}
+
+// Shot 2: the whole device turns to face the camera, right of frame.
+priv fn hero_pose(t: f32) -> bloodshot.Transform3D {
+    let u = go(t, 0.0, 5.0)
+    upright(v(0.50, 0.02 + 0.012 * std.f32.sin(t * 1.3), 0.0), mix(-1.25, -0.42, u) + 0.03 * t, mix(0.10, -0.10, u))
+}
+priv fn hero(k: Kit, mut s: bloodshot.Scene3D, t: f32, dt: f32) {
+    let c = cam(v(0.0, 0.10, 3.35), v(0.0, 0.0, 0.0), v(0.5, 0.0, 0.2), 0.62, 6.3)
+    s.begin_shutter(c, c, trace(12u32, 1.0))
+    backdrop(k, mut s, -1.15, 1.0)
+    device(k, mut s, hero_pose(t), hero_pose(t + dt), Open {}, Open {})
+    let aim = v(0.62, 0.0, 0.0)
+    s.area_light(k.card, v(-1.1, 2.4, 2.6), aim, UP, 1.6, 1.6, v(92.0, 88.0, 82.0))
+    s.area_light(k.card, v(3.0, 0.8, 0.6), aim, UP, 0.6, 2.6, v(46.0, 66.0, 86.0))
+    s.area_light(k.card, v(0.2, 1.6, -2.4), aim, UP, 2.2, 0.5, v(60.0, 84.0, 104.0))
+}
+
+// Shot 3: the case opens along its screws.
+priv fn opened(t: f32) -> Open {
+    let u = go(t, 0.35, 1.9) * (1.0 + 0.012 * std.num.max<f32>(t - 1.9, 0.0))
+    Open { lid: 0.82 * u, screws: 1.02 * u, board: 0.53 * u, battery: 0.36 * u, cell: 0.18 * u }
+}
+priv fn case_pose(t: f32) -> bloodshot.Transform3D {
+    bloodshot.Transform3D.at(v(0.52, -0.58, 0.0)).yaw(mix(0.35, 0.95, go(t, 0.0, 6.5)))
+}
+priv fn exploded(k: Kit, mut s: bloodshot.Scene3D, t: f32, dt: f32) {
+    let c = cam(v(0.0, 1.15, 3.75), v(0.0, 0.0, 0.0), v(0.52, 0.0, 0.3), 0.58, 9.0)
+    s.begin_shutter(c, c, trace(12u32, 1.0))
+    backdrop(k, mut s, -1.0, 1.0)
+    device(k, mut s, case_pose(t), case_pose(t + dt), opened(t), opened(t + dt))
+    let aim = v(0.62, 0.0, 0.0)
+    s.area_light(k.card, v(-1.4, 2.6, 2.8), aim, UP, 1.8, 1.8, v(130.0, 126.0, 116.0))
+    s.area_light(k.card, v(3.2, 1.0, 1.0), aim, UP, 0.8, 2.6, v(48.0, 68.0, 88.0))
+    s.area_light(k.card, v(0.0, 1.8, -2.6), aim, UP, 2.4, 0.6, v(52.0, 74.0, 92.0))
+}
+
+// Shot 4: the board, both sides.
+priv fn board_pose(t: f32) -> bloodshot.Transform3D {
+    let flip = go(t, 2.3, 3.5) * std.f32.PI
+    let stand = bloodshot.Transform3D {}.pitch(1.15)
+    bloodshot.Transform3D.at(v(0.10, 0.0, 0.0)).yaw(mix(-0.55, -0.25, t / 5.0) + flip).compose(stand)
+}
+priv fn board(k: Kit, mut s: bloodshot.Scene3D, t: f32, dt: f32) {
+    let c = cam(v(0.0, 0.03, mix(0.80, 0.74, t / 5.0)), v(0.0, 0.0, 0.0), v(0.10, 0.0, 0.03), 0.49, 13.0)
+    s.begin_shutter(c, c, trace(14u32, 1.0))
+    pcb(k, mut s, board_pose(t), board_pose(t + dt))
+    let aim = v(0.085, 0.0, 0.0)
+    s.area_light(k.card, v(-0.5, 0.75, 0.75), aim, UP, 0.6, 0.6, v(10.5, 10.1, 9.2))
+    s.area_light(k.card, v(0.9, 0.1, 0.35), aim, UP, 0.25, 0.9, v(3.6, 4.8, 6.0))
+    s.area_light(k.card, v(0.0, 0.5, -0.8), aim, UP, 0.9, 0.2, v(5.0, 7.0, 9.0))
+}
+
+// Shot 5: the platform goes together, then adjusts.
+priv fn platform_cam(t: f32) -> bloodshot.Camera3D {
+    let a = mix(0.98, 0.66, go(t, 0.0, 6.2)) - 0.26 * go(t, 5.6, 12.0)
+    let r = mix(6.7, 8.1, go(t, 2.8, 5.2)) - 0.45 * go(t, 5.6, 11.5)
+    let aim = v(mix(0.85, 0.98, go(t, 3.0, 6.0)), mix(0.10, 0.66, go(t, 2.8, 5.2)), 0.0)
+    let eye = aim.add(v(r * 0.86 * std.f32.sin(a), r * 0.50, r * 0.86 * std.f32.cos(a)))
+    cam(eye, aim, v(0.9, 0.0, 0.2), 0.60, 11.0)
+}
+priv fn shift(x: f32, y: f32, z: f32) -> bloodshot.Transform3D { bloodshot.Transform3D.at(v(x, y, z)) }
+
+/// Palm rest position: seven stops of 10 mm, here from the widest to the third.
+priv fn rest_x(t: f32) -> f32 {
+    let x: f32 = 0.30
+    for i in 0..4 { x -= 0.10 * go(t, 8.6 + 0.38 * i.to_f32(), 8.86 + 0.38 * i.to_f32()) }
+    x
+}
+
+priv fn platform_at(k: Kit, name: str, t: f32) -> bloodshot.Transform3D {
+    match name {
+        "p_front" => shift(-0.9 * drop(t, 0.15), 0.0, 0.0)
+        "p_rear" => shift(0.9 * drop(t, 0.15), 0.0, 0.0)
+        "p_anchor" => shift(0.0, 2.6 * drop(t, 0.9), 0.0)
+        "p_grip" => shift(0.0, 2.8 * drop(t, 1.15), 0.0)
+        "device" => shift(0.0, 3.2 * drop(t, 1.9), 0.0)
+        "p_clips" => shift(0.0, 3.0 * drop(t, 2.6), 0.0)
+        "p_rest" => shift(rest_x(t) + 3.4 * drop(t, 3.0), 0.0, 0.0)
+        "p_key" => shift(rest_x(t), 0.0, -2.6 * drop(t, 3.5) - 1.3 * go(t, 8.0, 8.5) * (1.0 - go(t, 10.1, 10.6)))
+        "phone" => shift(-0.14 * 2.6 * drop(t, 4.1), 2.6 * drop(t, 4.1), 0.0)
+        "p_stop0" => shift(0.0, 2.6 * drop(t, 6.1), 0.0)
+        "p_stop1" => shift(0.0, 0.05 + 2.6 * drop(t, 7.0), 0.0)
+        _ => bloodshot.Transform3D {}
+    }
+}
+
+priv fn platform(k: Kit, mut s: bloodshot.Scene3D, t: f32, dt: f32) {
+    s.begin_shutter(platform_cam(t), platform_cam(t + dt), trace(12u32, 1.0))
+    backdrop(k, mut s, -0.29, 0.38)
+    let grey = bloodshot.V3.srgb(92u8, 104u8, 118u8)
+    let blue = bloodshot.V3.srgb(48u8, 150u8, 205u8)
+    let orange = bloodshot.V3.srgb(238u8, 122u8, 34u8)
+    let white = bloodshot.V3.srgb(214u8, 222u8, 230u8)
+    for (name, ink) in [
+        ("p_front", grey), ("p_rear", grey), ("p_anchor", blue), ("p_grip", blue), ("p_clips", orange)
+        ("p_rest", orange), ("p_key", white), ("p_stop0", white), ("p_stop1", white)
+    ] {
+        let hidden = (name == "p_stop0" && t < 6.0) || (name == "p_stop1" && t < 6.9) || (name == "p_key" && t < 3.4)
+        if !hidden { put(mut s, k.mesh(name), platform_at(k, name, t), platform_at(k, name, t + dt), plastic(ink)) }
+    }
+    if t > 1.8 { device(k, mut s, platform_at(k, "device", t), platform_at(k, "device", t + dt), Open {}, Open {}) }
+    if t > 4.0 {
+        let a = platform_at(k, "phone", t)
+        let b = platform_at(k, "phone", t + dt)
+        put(mut s, k.mesh("phone"), a, b, bloodshot.Material3D { albedo: v(0.02, 0.021, 0.024), roughness: 0.3, clearcoat: 0.5 })
+        // 100 app pictures over the last 8 s of the shot.
+        let pick = std.num.clamp<f32>((t - 4.0) * 12.5, 0.0, 99.0).to_u64()
+        put(mut s, k.mesh("scr000"), a, b, bloodshot.Material3D {
+            albedo: v(0.0, 0.0, 0.0), roughness: 0.25, emission: v(1.5, 1.5, 1.5), emissive_map: k.app[pick]
+        })
+    }
+    let aim = v(0.8, 0.0, 0.0)
+    s.area_light(k.card, v(0.2, 4.2, 3.2), aim, UP, 3.4, 2.6, v(330.0, 318.0, 296.0))
+    s.area_light(k.card, v(5.0, 1.8, -1.2), aim, UP, 1.2, 3.0, v(120.0, 160.0, 200.0))
+    s.area_light(k.card, v(-1.2, 2.6, -4.0), aim, UP, 4.0, 0.9, v(130.0, 172.0, 210.0))
+}
+
+// Shot 6: a hand pulls on a Photon grip (crimpdeq-grips) hung from the device.
+
+/// Two pulls, in kilos. `crimpdeq_promo` counts the same curve on screen.
+priv fn held(t: f32, a: f32, b: f32) -> f32 {
+    bloodshot.smoother((t - a) / 0.55) * (1.0 - bloodshot.smoother((t - b) / 0.40)) * (1.0 + 0.018 * std.f32.sin(t * 9.0) + 0.012 * std.f32.sin(t * 17.0))
+}
+pub fn kilos(t: f32) -> f32 { 23.6 * held(t, 1.65, 3.4) + 30.6 * held(t, 4.9, 7.5) }
+
+priv fn rig_pose(t: f32) -> bloodshot.Transform3D {
+    let f = kilos(t) / 31.0
+    bloodshot.Transform3D.at(v(1.36, 0.0 - 0.050 * f, 0.0)).yaw(mix(-0.62, -0.34, go(t, 0.0, 7.5))).pitch(0.012 * std.f32.sin(t * 1.7) * (1.0 - 0.8 * f))
+}
+priv fn hand_pose(t: f32) -> bloodshot.Transform3D {
+    let near = 1.0 - go(t, 1.00, 1.50)
+    rig_pose(t).compose(bloodshot.Transform3D.at(v(0.0, 0.0 - 2.6 * drop(t, 0.45), 0.55 * near)))
+}
+priv fn pulling(k: Kit, mut s: bloodshot.Scene3D, t: f32, dt: f32) {
+    let c = cam(v(0.0, -0.95, mix(9.9, 9.2, go(t, 0.0, 8.0))), v(0.0, -1.20, 0.0), v(1.36, -0.9, 0.2), 0.62, 8.0)
+    s.begin_shutter(c, c, trace(12u32, 1.0))
+    backdrop(k, mut s, -3.6, 0.8)
+    let a = rig_pose(t)
+    let b = rig_pose(t + dt)
+    let seat = upright(v(0.0, 0.0, 0.0), 0.0, 0.0)
+    device(k, mut s, a.compose(seat), b.compose(seat), Open {}, Open {})
+    for i in 0..k.rig.len() {
+        let part = k.rig[i]
+        let mesh = part.part.mesh
+        match part.name {
+            "hand" => put(mut s, mesh, hand_pose(t), hand_pose(t + dt), bloodshot.Material3D { albedo: v(0.64, 0.50, 0.41), roughness: 0.55 })
+            "grip" => put(mut s, mesh, a, b, plastic(bloodshot.V3.srgb(48u8, 150u8, 205u8)))
+            "rollers" => put(mut s, mesh, a, b, plastic(bloodshot.V3.srgb(238u8, 122u8, 34u8)))
+            "name" => put(mut s, mesh, a, b, bloodshot.Material3D { albedo: v(0.85, 0.87, 0.9), roughness: 0.5 })
+            "biner" => put(mut s, mesh, a, b, bloodshot.Material3D { albedo: v(0.74, 0.75, 0.77), metallic: 1.0, roughness: 0.24 })
+            "gate" => put(mut s, mesh, a, b, bloodshot.Material3D { albedo: v(0.10, 0.10, 0.11), metallic: 1.0, roughness: 0.34 })
+            _ => put(mut s, mesh, a, b, bloodshot.Material3D { albedo: bloodshot.V3.srgb(232u8, 104u8, 30u8), roughness: 0.7 })
+        }
+    }
+    let aim = v(1.36, -0.9, 0.0)
+    s.area_light(k.card, v(-2.6, 3.0, 5.2), aim, UP, 3.2, 3.2, v(290.0, 278.0, 260.0))
+    s.area_light(k.card, v(6.6, 1.0, 1.4), aim, UP, 1.4, 5.0, v(110.0, 150.0, 186.0))
+    s.area_light(k.card, v(0.6, 2.4, -4.6), aim, UP, 4.4, 1.4, v(110.0, 150.0, 186.0))
+}
+
+impl bloodshot.Painter for Kit {
+    fn draw(k: Kit, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+        v.stack("plates", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut _v =>
+            let t = bloodshot.secs(sample.t_ns)
+            let dt = stage.shutter_s
+            if t < HERO {
+                engraving(k, mut stage.scene3d, t, dt)
+            } else if t < CASE {
+                hero(k, mut stage.scene3d, t - HERO, dt)
+            } else if t < BOARD {
+                exploded(k, mut stage.scene3d, t - CASE, dt)
+            } else if t < PLATFORM {
+                board(k, mut stage.scene3d, t - BOARD, dt)
+            } else if t >= PULL {
+                pulling(k, mut stage.scene3d, t - PULL, dt)
+            } else {
+                platform(k, mut stage.scene3d, t - PLATFORM, dt)
+            }
+            stage.set_cinema_grade(bloodshot.gpu.CinemaGrade {
+                log_contrast: 1.04, bloom_threshold: 1.5, bloom_intensity: 0.03, bloom_radius_px: 20.0, star_intensity: 0.0, vignette: 0.12
+            })
+        }
+    }
+}
+
+priv fn film() -> bloodshot.Scene<Kit> needs { std.sys.Fs, bloodshot.Host } fails { bloodshot.Error } {
+    let g = bloodshot.Geometry3D {}
+    let parts = bloodshot.load_gltf_file(mut g, "target/crimpdeq/kit.glb")?
+    let pcb_parts = bloodshot.load_gltf_file(mut g, "target/crimpdeq/pcb.glb")?
+    let rig = bloodshot.load_gltf_file(mut g, "target/crimpdeq/rig.glb")?
+    let app: Vec<bloodshot.Map3D> = []
+    for i in 0..100 {
+        let n = if i < 10 { "00$i" } else { "0$i" }
+        let pic = bloodshot.decode_image_rgba("target/crimpdeq/phone/$n.png")?
+        app.push(g.image(pic.width, pic.height, pic.rgba.view_of())?)
+    }
+    let kit = Kit {
+        parts: move parts, board: move pcb_parts, rig: move rig, app: move app
+        card: g.add(bloodshot.Mesh3D.panel())
+        sweep: g.add(bloodshot.Mesh3D.cyclorama(60.0, 14.0, -7.0, 4.0, 14.0))
+    }
+    let seq = bloodshot.Seq.new()
+    let zero: f32 = 0.0
+    for (name, at) in [("Engraving", zero), ("Hero", HERO), ("Case", CASE), ("Board", BOARD), ("Platform", PLATFORM), ("Pull", PULL)] {
+        seq.seek(bloodshot.ms((at * 1000.0).to_u64()))
+        let _ = seq.beat(name)
+    }
+    seq.seek(bloodshot.ms((END * 1000.0).to_u64()))
+    bloodshot.Scene<Kit> {
+        title: "Crimpdeq Plates", duration_ns: bloodshot.ms((END * 1000.0).to_u64()), rig: move kit, geometry: move g
+        spec: bloodshot.CanvasSpec { fps: bloodshot.Fps(30u32), deep: true, ..bloodshot.CanvasSpec.hd1080p60() }
+        tl: seq.compile_timeline()?, audio: []
+        cuts: [bloodshot.ms(3500), bloodshot.ms(9000), bloodshot.ms(15000), bloodshot.ms(20000), bloodshot.ms(32000)]
+    }
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost } {
+        try { bloodshot.run_cli(film()?) } catch { e => { std.sys.Stdio.eprintln("Crimpdeq Plates: ${e.detail}"); 1u8 } }
+    }
+}
