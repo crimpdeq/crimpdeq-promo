@@ -217,14 +217,14 @@ priv fn samples(x: f32, y: f32, lift: f32, t: f32, on: f32, mut stage: bloodshot
     }
 }
 
-/// The open-source hardware and firmware, side by side.
+/// The hardware and open-source firmware, side by side.
 priv fn hardware(p: Promo, t: f32, held: u64, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
     let titles: [str] = ["Case", "PCB", "Firmware"]
     let one: [str] = ["Two 3D-printed parts,", "A 17 × 31.5 mm board with", "Written in Rust. Up to"]
     let two: [str] = ["closed with four screws.", "Bluetooth and a 24-bit ADC.", "1,000 readings a second."]
     let repos: [str] = ["crimpdeq-case", "crimpdeq-pcb", "crimpdeq-firmware"]
     let top: f32 = 96.0
-    say(mut v, mut stage, "hos", "Open source", Line { x: 59.0, y: 26.0, pt: 42.0, face: TITLE, ink: WHITE, on: 0.04 }, t)
+    say(mut v, mut stage, "hos", "Build your own", Line { x: 59.0, y: 26.0, pt: 42.0, face: TITLE, ink: WHITE, on: 0.04 }, t)
     say(mut v, mut stage, "hgh", "github.com/crimpdeq", Line { x: 900.0 - p.git_w, y: 42.0, pt: 24.0, face: BODY, ink: BLUE, on: 0.20 }, t)
     for i in 0..3 {
         let on = 0.30 + 0.40 * i.to_f32()
@@ -385,7 +385,7 @@ impl bloodshot.Painter for Promo {
             if t < HERO {
                 say(mut v, mut stage, "ask", "How strong are your fingers?", Line { x: 480.0 - p.ask_w * 0.5, y: 236.0, pt: 52.0, face: TITLE, ink: WHITE, on: 0.10, off: 1.62 }, t)
             } else if t < USE {
-                let copy: [str] = ["The open-source force sensor", "for climbers, coaches", "and therapists."]
+                let copy: [str] = ["The DIY force sensor", "for climbers, coaches", "and therapists."]
                 chapter(mut v, mut stage, "h", "Crimpdeq", copy, Column { x: LEFT, y: 148.0, pt: 84.0, on: 0.08 }, t - HERO)
             } else if t < APP {
                 use_it(p, t - USE, f.to_f32() - USE, mut stage, mut v)
@@ -490,7 +490,7 @@ priv fn film(plates: bloodshot.VideoPlate, phone: bloodshot.VideoPlate, workout:
     let cuts: Vec<u64> = []
     for (name, s) in [
         ("Question", zero), ("Crimpdeq", HERO), ("What it does", USE), ("App", APP),
-        ("Open source: case, PCB, firmware", HARD), ("Docs", DOCS), ("Platform", PLATFORM), ("End card", CARD)
+        ("Build your own: case, PCB, firmware", HARD), ("Docs", DOCS), ("Platform", PLATFORM), ("End card", CARD)
     ] {
         seq.seek(at(s.to_f64()))
         let _ = seq.beat(name)

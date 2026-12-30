@@ -2,8 +2,8 @@
 
 [![Watch the Crimpdeq video](thumbnail.jpg)](https://crimpdeq.com/#video)
 
-A 75-second video that explains [Crimpdeq](https://crimpdeq.com): what it does, the app, the open-source hardware and
-firmware, the documentation, and the platform. Download it in full quality (1920 x 1080, 60 fps, with sound) from the
+A 75-second video that explains [Crimpdeq](https://crimpdeq.com): what it does, the app, the DIY hardware and
+open-source firmware, the documentation, and the platform. Download it in full quality (1920 x 1080, 60 fps, with sound) from the
 [latest release](https://github.com/crimpdeq/crimpdeq-promo/releases/latest). The website uses a smaller copy.
 
 ## Source
@@ -55,12 +55,13 @@ original used the Open Image Denoise library through `BLOODSHOT_DENOISE=oidn` an
 
 ## License
 
-Unless noted below, this repository is licensed under either of
-[Apache License, Version 2.0](LICENSE-APACHE) or [MIT license](LICENSE-MIT), at your option.
+The original video, stills, footage, artwork and documentation use
+[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). Credit Crimpdeq, identify changes and share
+adaptations under the same terms. Production code in `films/` remains
+available under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE).
+See [LICENSE](LICENSE) for scope.
 
-These parts keep their own terms:
-
-- The Crimpdeq case, PCB and platform models in `assets/*.glb`, and the Crimpdeq name and logo, are under the
-  [Crimpdeq Non-Commercial Hardware License](https://github.com/crimpdeq/crimpdeq-case/blob/main/LICENSE).
-- The Photon grip in `assets/rig.glb` is [CC0](https://github.com/crimpdeq/crimpdeq-grips/blob/main/LICENSE).
-- The Inter and Space Grotesk fonts are under the SIL Open Font License, included in `assets/`.
+- The case, PCB and platform models in `assets/*.glb` retain the hardware
+  licenses of the source revisions listed above. No branding rights are granted.
+- The Photon grip in `assets/rig.glb` is [CC0](https://github.com/crimpdeq/crimpdeq-grips/blob/v0.1.0/LICENSE).
+- The bundled [Inter](assets/Inter-OFL.txt) and [Space Grotesk](assets/SpaceGrotesk-OFL.txt) fonts use the SIL Open Font License.
